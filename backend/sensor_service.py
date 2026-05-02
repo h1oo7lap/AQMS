@@ -106,7 +106,7 @@ class SensorService(threading.Thread):
                     json.dump(data, jf, ensure_ascii=False)
 
         except Exception as e:
-            print(f"🛑 [SensorService] Lỗi: {e}")
+            print(f"[SensorService] Loi: {e}")
         finally:
             self.running = False
             if f: f.close()

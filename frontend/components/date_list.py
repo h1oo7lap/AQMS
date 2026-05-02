@@ -18,7 +18,9 @@ def build_date_list(parent, data_list, on_show_callback, on_refresh_callback):
     refresh_btn = ctk.CTkButton(
         lh, text="🔄", width=28, height=24, fg_color="transparent", 
         hover_color="#f57c00", text_color="white",
-        font=ctk.CTkFont(size=14), command=on_refresh_callback, cursor="hand2"
+        font=ctk.CTkFont(size=14), 
+        command=lambda: [print("[UI] Bam nut du bao AI"), on_refresh_callback()], 
+        cursor="hand2"
     )
     refresh_btn.pack(side="right", padx=(0,5))
     

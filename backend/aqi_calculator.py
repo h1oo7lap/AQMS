@@ -123,6 +123,8 @@ def aqi_to_pct(aqi):
 
 def aqi_info(aqi):
     """Trả về (nhãn, màu) tương ứng với giá trị AQI."""
+    if isinstance(aqi, str):
+        return "Đang tính...", "#9e9e9e"
     for lim, lbl, col in LEVELS:
         if aqi <= lim:
             return lbl, col
