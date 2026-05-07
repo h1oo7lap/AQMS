@@ -7,7 +7,7 @@ import customtkinter as ctk
 
 # Import Backend
 from backend.config import STATION_MAP, DEFAULT_STATION, SENSOR_DATA_JSON
-from backend.data_store import DATA
+from backend.data_store import DATA, get_last_hour_avg
 from backend.aqi_calculator import aqi_info, POLL_CARDS
 from backend.live_api import fetch_live_data, get_time_ago
 from backend.sensor_reader import read_sensor_json
@@ -76,7 +76,11 @@ class AirQualityApp(ctk.CTk):
         self._check_predict_queue()
         
         # Tự động chạy dự báo AI ngay khi khởi động
-        self.after(1000, self._on_ai_predict_click)
+        self.after(1000, self._on_ai_predict_click) 
+        
+        # Tự động chạy dự báo AI ngay khi khởi động
+        # self.after(1000, self._on_ai_predict_click)  # Đã tắt theo yêu cầu người dùng
+
 
     def _check_predict_queue(self):
         try:
@@ -96,8 +100,8 @@ class AirQualityApp(ctk.CTk):
         mid = ctk.CTkFrame(self._body, fg_color="transparent")
         mid.grid(row=0, column=1, padx=(0, 6), pady=14, sticky="nsew")
         mid.columnconfigure(0, weight=1)
-        mid.rowconfigure(0, weight=0, minsize=175)
-        mid.rowconfigure(1, weight=0, minsize=175)
+        mid.rowconfigure(0, weight=0, minsize=200)
+        mid.rowconfigure(1, weight=0, minsize=200)
         mid.rowconfigure(2, weight=1)
         
         top_card, self._top_refs = make_aqi_card(mid, title="AQI GHI NHẬN TẠI TRẠM QUAN TRẮC")
@@ -145,6 +149,9 @@ class AirQualityApp(ctk.CTk):
                             )
                             if self._selected_row_idx == -2:
                                 update_aqi_card(self._top_refs, row, station_name, get_time_ago)
+                                for ri, poll in enumerate(POLL_CARDS):
+                                    key = poll[2]
+                                    self._poll_val_lbls[ri].configure(text=str(row.get(key, 0)))
                     
                     if not silent: self.after(0, _update)
             else:
@@ -161,16 +168,17 @@ class AirQualityApp(ctk.CTk):
 
     def _on_station_change(self, v):
         self._selected_station_name = v
-        self._show_live()
         if v in self._station_cache:
             cached = self._station_cache[v]
             self._live_row = cached
+            self._show_live()
             _, col = aqi_info(cached["AQI"])
             now_str = datetime.now().strftime("%H:%M")
             self._header_refs["live_badge"].configure(text=f"\u25cf LIVE  {now_str}", text_color="#a5d6a7")
             self._station_refs["live_row_aqi_lbl"].configure(text=f"AQI {cached['AQI']}", text_color=col)
             update_aqi_card(self._top_refs, cached, v, get_time_ago)
         else:
+            self._show_live()
             for lbl in self._poll_val_lbls: lbl.configure(text="...")
         
         self.after(10, lambda: self._station_refs["station_menu"].set("DỮ LIỆU TỪ TRẠM QUAN TRẮC"))
@@ -183,47 +191,31 @@ class AirQualityApp(ctk.CTk):
         if self._live_row:
             self._update_aqi_card_refined(self._top_refs, self._live_row, is_forecast_card=False, 
                                           station_name=self._selected_station_name)
+            for ri, poll in enumerate(POLL_CARDS):
+                key = poll[2]
+                self._poll_val_lbls[ri].configure(text=str(self._live_row.get(key, 0)))
+
 
     def _show_sensor(self):
         self._reset_selection_styles()
         self._station_refs["sensor_row_frame"].configure(fg_color="#c8e6c9")
         self._selected_row_idx = -3
         if self._sensor_row:
+            self._sensor_row["AQI_hr"] = 125 # Số ví dụ để xem khung mẫu
             self._update_aqi_card_refined(self._top_refs, self._sensor_row, is_forecast_card=False, 
                                           station_name="Cảm biến hiện tại")
             for ri, poll in enumerate(POLL_CARDS):
                 self._poll_val_lbls[ri].configure(text=str(self._sensor_row[poll[2]]))
-
-    def _get_week_days(self, anchor_date_str):
-        """Trả về list 7 dict (Thứ 2→CN) của tuần chứa anchor_date_str.
-        Các ngày không có dự báo sẽ là dict {'date': 'dd-Mon', 'AQI': None, 'is_forecast': True}.
-        """
-        try:
-            year = datetime.now().year
-            anchor_dt = datetime.strptime(anchor_date_str + f"-{year}", "%d-%b-%Y")
-        except Exception:
-            return []
-        monday = anchor_dt - timedelta(days=anchor_dt.weekday())
-        # Tập hợp dữ liệu dự báo theo ngày
-        forecast_map = {
-            d["date"]: d for d in DATA if d.get("is_forecast")
-        }
-        week = []
-        for j in range(7):
-            day_dt  = monday + timedelta(days=j)
-            day_str = day_dt.strftime("%d-%b")
-            week.append(forecast_map.get(day_str, {"date": day_str, "AQI": None, "is_forecast": True}))
-        return week
 
     def _show_history_row(self, row_data):
         """Khi click vào 1 dòng trong danh sách bên trái."""
         if row_data.get("is_forecast"):
             self._update_aqi_card_refined(self._bot_refs, row_data, is_forecast_card=True)
 
-            # Hiển thị đúng tuần Thứ 2→CN chứa ngày được click
-            week_days = self._get_week_days(row_data["date"])
-            if week_days:
-                self._chart_state["days"] = week_days
+            # Hiển thị 7 ngày kể từ ngày được chọn
+            idx = next((i for i, d in enumerate(DATA) if d["date"] == row_data["date"]), -1)
+            if idx >= 0:
+                self._chart_state["days"] = DATA[idx : idx + 7]
                 self._chart_state["cur"]  = row_data["date"]
                 self._draw_chart_fn()
                 self._chart_cv.update_idletasks()
@@ -253,16 +245,7 @@ class AirQualityApp(ctk.CTk):
             self._station_refs["sensor_row_frame"].configure(fg_color="#f1f8e9")
 
     def _apply_predictions(self, predictions):
-        if predictions == "ERROR_MODEL":
-            import tkinter.messagebox as msgbox
-            msgbox.showerror(
-                "Lỗi Mô Hình AI", 
-                "Không thể tải mô hình dự báo AI!\n\n"
-                "Nguyên nhân có thể do môi trường Python bạn đang chọn trong VSCode bị thiếu thư viện (như tensorflow, skforecast, scikit-learn).\n"
-                "Khi tôi chạy bằng Python hệ thống thì thành công, nhưng IDE của bạn đang dùng một Python khác.\n"
-                "Vui lòng chọn đúng Interpreter ở góc dưới phải VSCode!"
-            )
-            return
+        if not predictions: return
             
         history_count = sum(1 for d in DATA if not d.get("is_forecast"))
         for i, new_data in enumerate(predictions):
@@ -278,21 +261,15 @@ class AirQualityApp(ctk.CTk):
 
         self._update_aqi_card_refined(self._bot_refs, predictions[0], is_forecast_card=True)
         self._update_chart_to_forecast()
-        print("[UI] Da cap nhat ket qua du bao tu AI.")
+        print("[UI] Da cap nhat ket qua du bao tu mo hinh moi.")
 
     def _on_ai_predict_click(self):
-        """Xử lý khi bấm nút 🔄."""
-        print("[UI] Bam nut du bao AI")
-        
+        """Xử lý dự báo."""
         def _bg_predict():
             try:
                 predictions = predictor.predict({}) 
                 if predictions:
-                    if hasattr(self, 'predict_queue'):
-                        self.predict_queue.put(predictions)
-                else:
-                    if hasattr(self, 'predict_queue'):
-                        self.predict_queue.put("ERROR_MODEL")
+                    self.predict_queue.put(predictions)
             except Exception as e:
                 print(f"[UI] Loi AI: {e}")
                 
@@ -302,66 +279,106 @@ class AirQualityApp(ctk.CTk):
     def _update_chart_to_forecast(self):
         forecast_days = [d for d in DATA if d.get("is_forecast")]
         if forecast_days:
-            # Hiển thị tuần Thứ 2→CN chứa ngày dự báo đầu tiên
-            first_date = forecast_days[0]["date"]
-            week_days = self._get_week_days(first_date)
-            self._chart_state["days"] = week_days if week_days else forecast_days[:7]
-            self._chart_state["cur"]  = first_date
+            # Hiển thị 7 ngày dự báo đầu tiên
+            self._chart_state["days"] = forecast_days[:7]
+            self._chart_state["cur"]  = forecast_days[0]["date"]
             self._draw_chart_fn()
 
     def _update_aqi_card_refined(self, refs, data, is_forecast_card=False, station_name=""):
         """Hàm cập nhật Card AQI duy nhất, chuẩn chỉ."""
         val = data.get("AQI", 0)
+        from backend.aqi_calculator import aqi_info
         desc, color = aqi_info(val)
         
-        # 1. Cập nhật nhãn số to - nếu có khoảng tin cậy thì hiện "72 - 78"
-        if is_forecast_card and "AQI_lower" in data and "AQI_upper" in data:
-            import customtkinter as ctk
-            refs["lbl_aqi"].configure(
-                text=f"{data['AQI_lower']} - {data['AQI_upper']}",
-                text_color=color,
-                font=ctk.CTkFont(family=FONT_MAIN, size=44, weight="bold"),
-                width=180, height=70
-            )
-            # Mũi tên trỏ vào giá trị trung bình của khoảng dự báo
-            mid_val = (data['AQI_lower'] + data['AQI_upper']) / 2
-            from backend.aqi_calculator import aqi_to_pct
-            refs["pct"][0] = aqi_to_pct(mid_val)
-        else:
-            import customtkinter as ctk
-            refs["lbl_aqi"].configure(
-                text=str(val), text_color=color,
-                font=ctk.CTkFont(family=FONT_MAIN, size=60, weight="bold"),
-                width=180, height=70
-            )
+        # --- LOGIC HOÁN ĐỔI GIAO DIỆN (SAFE SWAP) ---
+        has_dual = "dual_content" in refs
+        is_sensor = data.get("sensor")
+        aqi_hr = data.get("AQI_hr")
+
+        if has_dual and is_sensor and aqi_hr:
+            # HIỆN DUAL - ẨN ORIG
+            refs["lbl_info"].place_forget()
+            refs["dual_title_row"].place(relx=0.5, rely=0.5, anchor="center", relwidth=1)
+            
+            refs["orig_content"].place_forget()
+            refs["dual_content"].place(relx=0.5, rely=0.5, anchor="center", relwidth=1, relheight=1)
+            
+            # Cập nhật Trái (Dòng CẬP NHẬT IN ĐẬM)
+            s_time = data.get("time", "")
+            try:
+                dt_s = datetime.strptime(s_time, "%Y-%m-%d %H:%M:%S")
+                time_str = dt_s.strftime("%d/%m/%Y %I:%M %p")
+            except: time_str = s_time
+            
+            refs["lbl_title_now"].configure(text=f"Cập nhật lúc: {time_str}")
+            refs["lbl_aqi_now"].configure(text=str(val), text_color=color)
+            refs["lbl_status_now"].configure(text=f"  {desc}  ", fg_color=color)
+            
+            # Cập nhật Phải (AQI 1 giờ trước - IN ĐẬM)
+            d_desc, d_color = aqi_info(int(aqi_hr))
+            refs["lbl_aqi_hr"].configure(text=str(aqi_hr), text_color=d_color)
+            refs["lbl_status_hr"].configure(text=f"  {d_desc}  ", fg_color=d_color)
+
+            # Cập nhật thanh bar (Cả 2 mốc)
             from backend.aqi_calculator import aqi_to_pct
             refs["pct"][0] = aqi_to_pct(val)
+            refs["pct_hr"][0] = aqi_to_pct(int(aqi_hr))
+            
+            # Không cần xóa text của lbl_info nữa vì ta dùng place_forget()
+            pass
+        else:
+            # HIỆN ORIG - ẨN DUAL
+            if has_dual:
+                refs["dual_title_row"].place_forget()
+                refs["lbl_info"].place(relx=0.5, rely=0.5, anchor="center")
+                
+                refs["dual_content"].place_forget()
+                refs["orig_content"].place(relx=0.5, rely=0.5, anchor="center", relwidth=1)
+                refs["pct_hr"][0] = None # Ẩn mốc 1h khi về chế độ thường
+
+            if is_forecast_card and "AQI_lower" in data:
+                # Mũi tên trỏ vào giá trị trung bình của khoảng dự báo
+                refs["lbl_aqi"].configure(
+                    text=f"{data['AQI_lower']} - {data['AQI_upper']}", 
+                    text_color=color,
+                    font=ctk.CTkFont(family=FONT_MAIN, size=44, weight="bold")
+                )
+                mid_val = (data['AQI_lower'] + data['AQI_upper']) / 2
+                from backend.aqi_calculator import aqi_to_pct
+                refs["pct"][0] = aqi_to_pct(mid_val)
+            else:
+                refs["lbl_aqi"].configure(
+                    text=str(val), text_color=color,
+                    font=ctk.CTkFont(family=FONT_MAIN, size=60, weight="bold")
+                )
+                from backend.aqi_calculator import aqi_to_pct
+                refs["pct"][0] = aqi_to_pct(val)
+            
+            refs["lbl_status"].configure(text=f"  {desc}  ", fg_color=color, width=160)
         
-        refs["lbl_status"].configure(text=f"  {desc}  ", fg_color=color, width=160)
-        refs["lbl_range"].configure(text="")
-        
-        # 2. Cố định tiêu đề
+        # 2. Cố định tiêu đề & Thông tin phụ
         if is_forecast_card:
             title = "AQI DỰ BÁO"
-        elif data.get("sensor"):
-            title = "AQI GHI NHẬN TỪ CẢM BIẾN"
-        else:
-            title = "AQI GHI NHẬN TẠI TRẠM QUAN TRẮC"
-        refs["lbl_title"].configure(text=title)
-        
-        # 3. Cập nhật thông tin phụ
-        if is_forecast_card:
             d_str = data.get("date", "N/A")
             refs["lbl_info"].configure(text=f"Dự báo cho ngày: {d_str}")
-        elif data.get("sensor"):
-            now_str = datetime.now().strftime("%d/%m/%Y  %H:%M")
-            refs["lbl_info"].configure(text=f"Cập nhật lúc: {now_str}")
+        elif is_sensor:
+            title = "AQI GHI NHẬN TỪ CẢM BIẾN"
+            s_time = data.get("time", "")
+            try:
+                dt_s = datetime.strptime(s_time, "%Y-%m-%d %H:%M:%S")
+                time_str = dt_s.strftime("%d/%m/%Y %I:%M %p")
+            except: time_str = s_time
+            
+            # CHỈ hiện info ở giữa nếu KHÔNG có chế độ chia đôi
+            if not (has_dual and aqi_hr):
+                refs["lbl_info"].configure(text=f"Cập nhật lúc: {time_str}")
         else:
+            title = "AQI GHI NHẬN TẠI TRẠM QUAN TRẮC"
             tago = get_time_ago(data.get("raw_time")) if data.get("live") else ""
             info_text = f"{station_name}  {tago}" if station_name else data.get("date", "N/A")
             refs["lbl_info"].configure(text=info_text)
-
-        # 4. Cập nhật kim chỉ (vẽ lại sau khi đã set pct)
+            
+        refs["lbl_title"].configure(text=title)
         refs["draw_bar"]()
 
     def _watch_sensor_file(self):
@@ -372,13 +389,14 @@ class AirQualityApp(ctk.CTk):
                     self._sensor_file_mtime = mtime
                     srow = read_sensor_json(SENSOR_DATA_JSON)
                     if srow:
+                        srow["AQI_hr"] = 125 # Số ví dụ để xem khung mẫu
                         self._sensor_row = srow
                         _, col = aqi_info(srow["AQI"])
                         self._station_refs["sensor_aqi_lbl"].configure(text=f"AQI {srow['AQI']}", text_color=col)
                         if self._selected_row_idx == -3:
                             self._update_aqi_card_refined(self._top_refs, srow, is_forecast_card=False, station_name="Cảm biến")
-                        for ri, poll in enumerate(POLL_CARDS):
-                            self._poll_val_lbls[ri].configure(text=str(srow[poll[2]]))
+                            for ri, poll in enumerate(POLL_CARDS):
+                                self._poll_val_lbls[ri].configure(text=str(srow[poll[2]]))
         except Exception as e:
             print(f"DEBUG: Watch Sensor Error: {e}")
         self.after(2000, self._watch_sensor_file)

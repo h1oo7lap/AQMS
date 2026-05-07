@@ -3,6 +3,10 @@
 config.py – Hằng số cấu hình cho toàn bộ ứng dụng.
 """
 import os
+from dotenv import load_dotenv
+
+# Load environment variables from .env file
+load_dotenv()
 
 # ─── Đường dẫn gốc ─────────────────────────────────────────────────────────
 # BASE_DIR trỏ về thư mục GiaoDien (cha của backend/)
@@ -13,7 +17,7 @@ if not os.path.exists(DATA_DIR):
     os.makedirs(DATA_DIR)
 
 # ─── WAQI API ───────────────────────────────────────────────────────────────
-API_KEY = "aad13a68f7255fbb9145f7cca67b7ff48564849e"
+API_KEY = os.getenv("WAQI_API_KEY")
 
 # ─── Danh sách trạm quan trắc ──────────────────────────────────────────────
 STATION_MAP = {
@@ -22,12 +26,13 @@ STATION_MAP = {
     "UNIS - Tây Hồ": "@8688",
     "Chi cục BVMT": "@13026",
 }
-DEFAULT_STATION = "UBND Minh Khai - Bắc Từ Liêm"
+DEFAULT_STATION = os.getenv("DEFAULT_STATION")
 
 # ─── Đường dẫn file dữ liệu ────────────────────────────────────────────────
 LIVE_DATA_JSON = os.path.join(BASE_DIR, "live_data.json")
 SENSOR_DATA_JSON = os.path.join(BASE_DIR, "sensor_data.json")
+FORECAST_DATA_JSON = os.path.join(BASE_DIR, "forecast_data.json")
 
 # ─── Serial (cảm biến Arduino) ─────────────────────────────────────────────
-SERIAL_PORT = "COM3"
-BAUD_RATE = 9600
+SERIAL_PORT = os.getenv("SERIAL_PORT")
+BAUD_RATE = int(os.getenv("BAUD_RATE", 9600))

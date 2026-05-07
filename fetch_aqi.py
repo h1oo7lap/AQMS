@@ -7,7 +7,7 @@ import requests, json, os
 from datetime import datetime
 
 # ─── CONFIG ───────────────────────────────────────────────────────────────────
-API_KEY   = "aad13a68f7255fbb9145f7cca67b7ff48564849e"
+from backend.config import API_KEY
 API_URL   = f"https://api.waqi.info/feed/hanoi/?token={API_KEY}"
 SAVE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "live_data.json")
 

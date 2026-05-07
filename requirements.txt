@@ -7,3 +7,9 @@ torch
 joblib
 feature_engine
 scikit-learn
+numpy
+pyserial
+statsmodels
+keras>=3.0
+matplotlib
+python-dotenv

@@ -14,7 +14,7 @@ def build_date_list(parent, data_list, on_show_callback, on_refresh_callback):
     ctk.CTkLabel(lh, text="XEM D\u1ef0 B\u00c1O CHI TI\u1ebeT",
                  font=ctk.CTkFont(size=11, weight="bold"), text_color="white").pack(side="left")
     
-    # Nút Refresh nhỏ xinh
+    # Nút Refresh nhỏ xinh (Đã khôi phục)
     refresh_btn = ctk.CTkButton(
         lh, text="🔄", width=28, height=24, fg_color="transparent", 
         hover_color="#f57c00", text_color="white",

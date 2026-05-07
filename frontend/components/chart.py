@@ -26,7 +26,7 @@ def build_chart(parent):
     ch_hdr = ctk.CTkFrame(chart_card, fg_color="transparent")
     ch_hdr.pack(fill="x", padx=16, pady=(10, 0))
     ctk.CTkLabel(ch_hdr,
-                 text="\U0001f4c8  D\u1ef0 B\u00c1O AQI THEO TU\u1ea6N",
+                 text="\U0001f4c8  DỰ BÁO AQI THEO TUẦN",
                  font=ctk.CTkFont(size=12, weight="bold"),
                  text_color="#5c7a9a").pack(expand=True)
 
@@ -48,44 +48,25 @@ def build_chart(parent):
         slot = (cw - pl - pr) / N
         bw2  = max(10, slot * 0.62)
 
-        # ----- Xac dinh tuan (Thu 2 -> CN) chua ngay dau tien -----
-        monday = None
-        if days:
-            first_dt = _parse_date(days[0].get("date", ""))
-            if first_dt:
-                # lui ve Thu 2 cua tuan chua ngay nay
-                monday = first_dt - timedelta(days=first_dt.weekday())
-
-        # Tao luoi 7 o (index 0 = Thu 2 ... 6 = CN)
-        grid_data  = [None] * 7   # du lieu ngay tuong ung
-        grid_label = [""] * 7     # chuoi ngay (dd-Mon) cho moi o
-
-        if monday:
-            for i in range(7):
-                grid_label[i] = (monday + timedelta(days=i)).strftime("%d-%b")
-
-        # Map du lieu vao dung o weekday
-        for d in days:
-            dt = _parse_date(d.get("date", ""))
-            if dt:
-                wd = dt.weekday()   # 0=Mon, 6=Sun
-                if 0 <= wd <= 6:
-                    grid_data[wd] = d
-
-        # Max AQI de tinh chieu cao cot
+        # Max AQI để tính chiều cao cột
         real_aqis = [
-            gd["AQI"] for gd in grid_data
-            if gd and isinstance(gd.get("AQI"), (int, float))
+            d["AQI"] for d in days[:N]
+            if d and isinstance(d.get("AQI"), (int, float))
         ]
         mxq = max(10, max(real_aqis)) * 1.18 if real_aqis else 100
 
         for i in range(N):
             cx2      = pl + (i + 0.5) * slot
-            d        = grid_data[i]
-            date_str = grid_label[i]
-            wday     = _VN_DAYS[i]
+            if i < len(days):
+                d = days[i]
+                date_str = d.get("date", "")
+                
+                # Xác định tên Thứ từ date_str
+                wday = ""
+                dt = _parse_date(date_str)
+                if dt:
+                    wday = _VN_DAYS[dt.weekday()]
 
-            if d is not None:
                 aqi = d.get("AQI", 0)
                 if isinstance(aqi, (int, float)):
                     _, bc = aqi_info(aqi)
@@ -97,32 +78,31 @@ def build_chart(parent):
                                         fill=bc, outline="")
                     cv.create_text(cx2, by0 - 3, text=str(aqi),
                                    fill="#333", font=("Segoe UI", 9, "bold"), anchor="s")
-                    # Vien xanh khi la ngay dang chon
-                    if d.get("date", "") == cur:
+                    
+                    # Viền xanh khi là ngày đang chọn
+                    if date_str == cur:
                         cv.create_rectangle(cx2 - bw2/2 - 2, by0 - 2,
                                             cx2 + bw2/2 + 2, by1 + 2,
                                             outline="#1565c0", width=2)
                 else:
-                    # Du lieu chua co (chua du bao)
+                    # Dữ liệu chưa có
                     by0 = ch - pb - max(6, int((ch - pt - pb) * 0.25))
                     by1 = ch - pb
                     cv.create_rectangle(cx2 - bw2/2, by0, cx2 + bw2/2, by1,
                                         fill="#e0e0e0", outline="")
-                    cv.create_text(cx2, by0 - 3, text="",
-                                   fill="#aaa", font=("Segoe UI", 9, "bold"), anchor="s")
+
+                # Dòng 1: Tên thứ (màu xanh đậm, in đậm)
+                cv.create_text(cx2, ch - pb + 4, text=wday,
+                               fill="#1565c0", font=("Segoe UI", 9, "bold"), anchor="n")
+                # Dòng 2: Ngày (dd-Mon)
+                cv.create_text(cx2, ch - pb + 21, text=date_str,
+                               fill="#555", font=("Segoe UI", 9), anchor="n")
             else:
-                # O trong (ngay ngoai pham vi du bao)
+                # Ô trống
                 by0 = ch - pb - max(6, int((ch - pt - pb) * 0.12))
                 by1 = ch - pb
                 cv.create_rectangle(cx2 - bw2/2, by0, cx2 + bw2/2, by1,
                                     fill="#f0f0f0", outline="")
-
-            # Dong 1: ten thu co dinh (Thu 2 ... CN)
-            cv.create_text(cx2, ch - pb + 10, text=wday,
-                           fill="#1565c0", font=("Segoe UI", 10, "bold"), anchor="n")
-            # Dong 2: ngay (dd-Mon)
-            cv.create_text(cx2, ch - pb + 27, text=date_str,
-                           fill="#555", font=("Segoe UI", 10), anchor="n")
 
     chart_cv.bind("<Configure>", draw_chart)
 

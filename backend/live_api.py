@@ -64,12 +64,12 @@ def get_time_ago(ts_str):
             "Sunday": "Chủ Nhật",
         }
         vn_day = days_vn.get(day_str, day_str)
-        time_str = dt.strftime("%I:%M %p").replace("AM", "SA").replace("PM", "CH")
+        time_str = dt.strftime("%d/%m/%Y %I:%M %p")
         if mins < 1:
-            return f"Vừa cập nhật ({vn_day} {time_str})"
+            return f"Vừa cập nhật ({time_str})"
         if mins < 60:
-            return f"Cập nhật {mins} phút trước ({vn_day} {time_str})"
+            return f"Cập nhật {mins} phút trước ({time_str})"
         hrs = mins // 60
-        return f"Cập nhật {hrs} giờ trước ({vn_day} {time_str})"
+        return f"Cập nhật {hrs} giờ trước ({time_str})"
     except:
         return ""
